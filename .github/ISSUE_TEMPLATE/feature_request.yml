@@ -1,0 +1,27 @@
+name: Feature request
+description: Propose a focused improvement or new static syntax
+title: "[Feature]: "
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What real configuration drift can envdript not detect today?
+    validations:
+      required: true
+  - type: textarea
+    id: example
+    attributes:
+      label: Minimal source example
+      description: Show the syntax or project layout involved.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Expected behavior
+      description: Explain the output and exit-code behavior you expect.
+    validations:
+      required: true

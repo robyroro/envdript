@@ -1,0 +1,54 @@
+{
+  "name": "envdript",
+  "version": "0.1.0",
+  "description": "Detect drift between environment variables used in code and documented in .env.example.",
+  "type": "module",
+  "bin": {
+    "envdript": "dist/bin.js"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "check": "tsc -p tsconfig.json --noEmit",
+    "envdript": "node dist/bin.js",
+    "test": "npm run build && node --test",
+    "prepack": "npm test"
+  },
+  "keywords": [
+    "env",
+    "dotenv",
+    "environment-variables",
+    "cli",
+    "drift",
+    "ci"
+  ],
+  "license": "MIT",
+  "author": "robyroro",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/robyroro/envdript.git"
+  },
+  "bugs": {
+    "url": "https://github.com/robyroro/envdript/issues"
+  },
+  "homepage": "https://github.com/robyroro/envdript#readme",
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "typescript": "^5.8.3"
+  }
+}
