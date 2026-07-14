@@ -2,7 +2,10 @@ export type ReferenceSyntax =
   | "process.env"
   | "import.meta.env"
   | "Deno.env.get"
-  | "Bun.env";
+  | "Bun.env"
+  | "os.environ"
+  | "os.getenv"
+  | "environ";
 
 export interface EnvReference {
   name: string;
@@ -54,6 +57,7 @@ export interface ScanResult {
   missing: MissingEntry[];
   unused: EnvEntry[];
   duplicates: DuplicateEntry[];
+  fixed: string[];
   failedFindings: FindingKind[];
   ok: boolean;
 }

@@ -1,6 +1,6 @@
 {
   "name": "envdript",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Detect drift between environment variables used in code and documented in .env.example.",
   "type": "module",
   "bin": {
@@ -33,6 +33,8 @@
     "env",
     "dotenv",
     "environment-variables",
+    "python",
+    "sarif",
     "cli",
     "drift",
     "ci"

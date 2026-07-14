@@ -41,6 +41,32 @@ const REFERENCE_PATTERNS: ReadonlyArray<{ syntax: ReferenceSyntax; expression: R
   },
 ];
 
+const PYTHON_REFERENCE_PATTERNS: ReadonlyArray<{
+  syntax: ReferenceSyntax;
+  expression: RegExp;
+}> = [
+  {
+    syntax: "os.environ",
+    expression: /\bos\.environ\s*\[\s*["']([A-Za-z_][A-Za-z0-9_]*)["']\s*\]/gu,
+  },
+  {
+    syntax: "os.environ",
+    expression: /\bos\.environ\.get\(\s*["']([A-Za-z_][A-Za-z0-9_]*)["']/gu,
+  },
+  {
+    syntax: "os.getenv",
+    expression: /\bos\.getenv\(\s*["']([A-Za-z_][A-Za-z0-9_]*)["']/gu,
+  },
+  {
+    syntax: "environ",
+    expression: /(?<![.\w])environ\s*\[\s*["']([A-Za-z_][A-Za-z0-9_]*)["']\s*\]/gu,
+  },
+  {
+    syntax: "environ",
+    expression: /(?<![.\w])environ\.get\(\s*["']([A-Za-z_][A-Za-z0-9_]*)["']/gu,
+  },
+];
+
 function normalizeRelative(filePath: string): string {
   return filePath.split(path.sep).join("/");
 }
@@ -101,6 +127,27 @@ function collectDestructuredReferences(content: string, file: string): EnvRefere
 
 export function extractReferences(content: string, file: string): EnvReference[] {
   const references: EnvReference[] = [];
+
+  if (path.extname(file).toLowerCase() === ".py") {
+    for (const pattern of PYTHON_REFERENCE_PATTERNS) {
+      for (const match of content.matchAll(pattern.expression)) {
+        const name = match[1];
+        if (!name || match.index === undefined) {
+          continue;
+        }
+        const nameOffset = match.index + match[0].indexOf(name);
+        references.push({
+          name,
+          file,
+          ...locationAt(content, nameOffset),
+          syntax: pattern.syntax,
+        });
+      }
+    }
+    return references.sort(
+      (a, b) => a.line - b.line || a.column - b.column || a.name.localeCompare(b.name),
+    );
+  }
 
   for (const pattern of REFERENCE_PATTERNS) {
     for (const match of content.matchAll(pattern.expression)) {
@@ -221,6 +268,7 @@ export async function scanProject(options: ScanOptions): Promise<ScanResult> {
     missing,
     unused,
     duplicates,
+    fixed: [],
     failedFindings,
     ok: failedFindings.length === 0,
   };

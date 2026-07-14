@@ -1,11 +1,12 @@
 import path from "node:path";
 import { loadConfig } from "./config.js";
-import { formatJson, formatText } from "./report.js";
+import { fixMissingVariables } from "./fix.js";
+import { formatJson, formatSarif, formatText } from "./report.js";
 import { scanProject } from "./scanner.js";
 import type { FindingKind, ScanOptions } from "./types.js";
+import { VERSION } from "./version.js";
 
-const VERSION = "0.1.0";
-const DEFAULT_EXTENSIONS = [".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".mts", ".cts"];
+const DEFAULT_EXTENSIONS = [".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".mts", ".cts", ".py"];
 const DEFAULT_FAIL_ON: FindingKind[] = ["missing", "unused", "duplicates"];
 
 const HELP = `envdript ${VERSION}
@@ -20,7 +21,8 @@ Options:
   -e, --env-file <path>   Template relative to the root (default: .env.example)
   -c, --config <path>     Configuration relative to the root (default: .envdript.json)
   -i, --ignore <pattern>  Ignore a variable; * wildcards are supported (repeatable)
-  -f, --format <format>   text or json (default: text)
+  -f, --format <format>   text, json, or sarif (default: text)
+      --fix               Append missing names to the template with empty values
   -h, --help              Show help
   -v, --version           Show version
 
@@ -35,7 +37,8 @@ interface ParsedArguments {
   configPath?: string;
   envFile?: string;
   ignore: string[];
-  format: "text" | "json";
+  format: "text" | "json" | "sarif";
+  fix: boolean;
   help: boolean;
   version: boolean;
 }
@@ -53,6 +56,7 @@ function parseArguments(argv: string[], cwd: string): ParsedArguments {
     root: cwd,
     ignore: [],
     format: "text",
+    fix: false,
     help: false,
     version: false,
   };
@@ -78,11 +82,13 @@ function parseArguments(argv: string[], cwd: string): ParsedArguments {
       index += 1;
     } else if (argument === "-f" || argument === "--format") {
       const value = optionValue(args, index, argument);
-      if (value !== "text" && value !== "json") {
-        throw new Error('Option --format must be either "text" or "json".');
+      if (value !== "text" && value !== "json" && value !== "sarif") {
+        throw new Error('Option --format must be "text", "json", or "sarif".');
       }
       parsed.format = value;
       index += 1;
+    } else if (argument === "--fix") {
+      parsed.fix = true;
     } else {
       throw new Error(`Unknown argument: ${argument ?? ""}`);
     }
@@ -122,8 +128,22 @@ export async function run(argv: string[], environment: RunEnvironment = {}): Pro
       extensions: config.extensions ?? DEFAULT_EXTENSIONS,
       failOn: config.failOn ?? DEFAULT_FAIL_ON,
     };
-    const result = await scanProject(options);
-    stdout.write(args.format === "json" ? formatJson(result) : formatText(result));
+    let result = await scanProject(options);
+    if (args.fix && result.missing.length > 0) {
+      const fixed = await fixMissingVariables(
+        path.resolve(options.root, options.envFile),
+        result.missing.map((entry) => entry.name),
+      );
+      result = { ...(await scanProject(options)), fixed };
+    }
+
+    const report =
+      args.format === "json"
+        ? formatJson(result)
+        : args.format === "sarif"
+          ? formatSarif(result)
+          : formatText(result);
+    stdout.write(report);
     return result.ok ? 0 : 1;
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
