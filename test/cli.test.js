@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -73,4 +73,63 @@ test("run returns 2 with a concise error when the template is missing", async (c
   assert.equal(code, 2);
   assert.equal(stdout.value(), "");
   assert.match(stderr.value(), /^envdript:/u);
+});
+
+test("run emits SARIF with source locations for GitHub code scanning", async (context) => {
+  const root = await mkdtemp(path.join(tmpdir(), "envdript-cli-sarif-"));
+  context.after(() => rm(root, { recursive: true, force: true }));
+  await writeFile(path.join(root, "settings.py"), "import os\nkey = os.getenv(\"SERVICE_KEY\")\n");
+  await writeFile(path.join(root, ".env.example"), "");
+  const stdout = outputBuffer();
+  const stderr = outputBuffer();
+
+  const code = await run(["--root", root, "--format", "sarif"], {
+    stdout: stdout.stream,
+    stderr: stderr.stream,
+  });
+
+  const sarif = JSON.parse(stdout.value());
+  const result = sarif.runs[0].results[0];
+  assert.equal(code, 1);
+  assert.equal(stderr.value(), "");
+  assert.equal(sarif.version, "2.1.0");
+  assert.equal(sarif.runs[0].tool.driver.version, "0.2.0");
+  assert.equal(result.ruleId, "envdript/missing");
+  assert.equal(result.locations[0].physicalLocation.artifactLocation.uri, "settings.py");
+  assert.equal(result.locations[0].physicalLocation.region.startLine, 2);
+});
+
+test("--fix appends missing placeholders and is idempotent", async (context) => {
+  const root = await mkdtemp(path.join(tmpdir(), "envdript-cli-fix-"));
+  context.after(() => rm(root, { recursive: true, force: true }));
+  await writeFile(
+    path.join(root, "app.js"),
+    "console.log(process.env.EXISTING, process.env.ZEBRA_KEY, process.env.API_KEY);\n",
+  );
+  const envFile = path.join(root, ".env.example");
+  await writeFile(envFile, "# Existing configuration\r\nEXISTING=kept\r\n");
+  const firstStdout = outputBuffer();
+  const firstStderr = outputBuffer();
+
+  const firstCode = await run(["--root", root, "--fix", "--format", "json"], {
+    stdout: firstStdout.stream,
+    stderr: firstStderr.stream,
+  });
+
+  const firstReport = JSON.parse(firstStdout.value());
+  const firstContent = await readFile(envFile, "utf8");
+  assert.equal(firstCode, 0);
+  assert.equal(firstStderr.value(), "");
+  assert.deepEqual(firstReport.fixed, ["API_KEY", "ZEBRA_KEY"]);
+  assert.match(firstContent, /EXISTING=kept\r\n\r\n# Added by envdript\r\nAPI_KEY=\r\nZEBRA_KEY=\r\n$/u);
+
+  const secondStdout = outputBuffer();
+  const secondCode = await run(["--root", root, "--fix", "--format", "json"], {
+    stdout: secondStdout.stream,
+    stderr: outputBuffer().stream,
+  });
+  const secondContent = await readFile(envFile, "utf8");
+  assert.equal(secondCode, 0);
+  assert.deepEqual(JSON.parse(secondStdout.value()).fixed, []);
+  assert.equal(secondContent, firstContent);
 });

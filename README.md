@@ -1,6 +1,6 @@
 # envdript
 
-`envdript` catches configuration drift between environment variables used in source code and the variables documented in `.env.example`.
+`envdript` catches configuration drift between environment variables used in JavaScript, TypeScript, and Python source code and the variables documented in `.env.example`.
 
 It reads source files without executing them, works without a network connection, and returns a nonzero exit code when it finds drift.
 
@@ -55,6 +55,12 @@ envdript --env-file config/.env.production.example
 envdript --format json
 ```
 
+Generate a SARIF report for GitHub code scanning:
+
+```sh
+envdript --format sarif > envdript.sarif
+```
+
 Ignore variables that are supplied by the runtime:
 
 ```sh
@@ -70,9 +76,19 @@ Use the exit code in CI:
 
 Exit code `0` means no configured failures, `1` means drift was found, and `2` means the command or configuration could not be read.
 
+## Safe fixes
+
+Append missing variable names to the selected template:
+
+```sh
+envdript --fix
+```
+
+The command adds alphabetized, empty placeholders under an `# Added by envdript` heading. It preserves existing content and values, never removes unused entries, and produces no changes when the template is already synchronized.
+
 ## Supported source syntax
 
-The first release recognizes static names in JavaScript and TypeScript:
+JavaScript and TypeScript:
 
 ```js
 process.env.DATABASE_URL
@@ -82,6 +98,18 @@ Deno.env.get("DEPLOYMENT_ID")
 Bun.env.PORT
 
 const { DATABASE_URL, API_TOKEN: token } = process.env
+```
+
+Python:
+
+```py
+os.environ["DATABASE_URL"]
+os.environ.get("API_TOKEN")
+os.getenv("AWS_REGION")
+
+from os import environ
+environ["QUEUE_NAME"]
+environ.get("OPTIONAL_FLAG")
 ```
 
 Dynamic access such as `process.env[name]` cannot be resolved and is intentionally ignored.
@@ -95,7 +123,7 @@ Create `.envdript.json` in the project root:
   "envFile": ".env.example",
   "ignore": ["NODE_ENV", "CI", "VERCEL_*"],
   "exclude": ["generated/", "examples/legacy/*"],
-  "extensions": [".js", ".jsx", ".ts", ".tsx"],
+  "extensions": [".js", ".jsx", ".ts", ".tsx", ".py"],
   "failOn": ["missing", "duplicates"]
 }
 ```
@@ -108,9 +136,10 @@ The scanner automatically skips common generated and dependency directories incl
 
 - It never reads `.env` secret values unless you explicitly select that file as the template.
 - It does not execute source code.
-- It does not modify configuration files.
+- It does not modify configuration files unless you explicitly pass `--fix`.
 - It does not try to infer dynamically constructed variable names.
 - It does not synchronize secrets between machines or services.
+- Its fix mode only appends empty placeholders; it never guesses values.
 
 ## Development
 

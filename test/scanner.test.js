@@ -10,7 +10,7 @@ const defaultOptions = (root) => ({
   envFile: ".env.example",
   ignore: [],
   exclude: [],
-  extensions: [".js", ".ts"],
+  extensions: [".js", ".ts", ".py"],
   failOn: ["missing", "unused", "duplicates"],
 });
 
@@ -42,6 +42,32 @@ const { REDIS_URL, QUEUE_NAME: queueName } = process.env;
   );
   assert.equal(references[0].file, "src/config.ts");
   assert.equal(references[0].line, 2);
+});
+
+test("extractReferences supports common Python environment access", () => {
+  const source = `
+import os
+from os import environ
+
+database = os.environ["DATABASE_URL"]
+token = os.environ.get("API_TOKEN", "fallback")
+region = os.getenv('AWS_REGION')
+queue = environ["QUEUE_NAME"]
+optional = environ.get("OPTIONAL_FLAG")
+`;
+
+  const references = extractReferences(source, "app/config.py");
+
+  assert.deepEqual(
+    references.map(({ name, syntax }) => ({ name, syntax })),
+    [
+      { name: "DATABASE_URL", syntax: "os.environ" },
+      { name: "API_TOKEN", syntax: "os.environ" },
+      { name: "AWS_REGION", syntax: "os.getenv" },
+      { name: "QUEUE_NAME", syntax: "environ" },
+      { name: "OPTIONAL_FLAG", syntax: "environ" },
+    ],
+  );
 });
 
 test("scanProject finds missing, unused, and duplicate variables", async (context) => {
